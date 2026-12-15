@@ -1,3 +1,19 @@
+[//]: # "START/v1.8.5"
+
+# v1.8.5
+This release fixes a security issue with item updates, updates go-jose and golang.org/x/net, and adds an option to serve Prometheus metrics on a separate port.
+
+Connect still uses Go 1.26.10, so scanners will continue to report Go vulnerabilities fixed in Go 1.26.11 and 1.26.12. We reviewed each one, and none is exploitable in Connect. A later release moves to the newer Go version.
+
+- [NEW] Connect can now serve the Prometheus `/metrics` endpoint on its own port instead of the API port, set with `OP_METRICS_PORT`.
+
+- [FIXED] The items API now returns the available parts of an address when the street or country is missing.
+
+- [SECURITY] Connect tokens with write but not read access to a vault no longer receive stored item data in responses to item updates.
+- [SECURITY] Updated go-jose to 4.1.7, which fixes CVE-2026-116587 and CVE-2026-116586.
+- [SECURITY] Updated golang.org/x/net to 0.62.0, which fixes CVE-2026-78661 and CVE-2026-78669.
+- [SECURITY] The `/health` endpoint no longer includes the database file path or internal error details.
+
 [//]: # "START/v1.8.4"
 
 # v1.8.4
