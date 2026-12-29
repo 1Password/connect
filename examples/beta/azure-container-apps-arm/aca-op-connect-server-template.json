@@ -95,11 +95,17 @@
           "containers": [
             {
               "name": "connect-api",
-              "image": "docker.io/1password/connect-api:latest",
+              "image": "docker.io/1password/connect-api:1.8.5",
               "resources": {
                 "cpu": 0.25,
                 "memory": "0.5Gi"
               },
+              "env": [
+                {
+                  "name": "OP_METRICS_PORT",
+                  "value": "8082"
+                }
+              ],
               "volumeMounts": [
                 {
                   "volumeName": "data",
@@ -114,7 +120,7 @@
             },
             {
               "name": "connect-sync",
-              "image": "docker.io/1password/connect-sync:latest",
+              "image": "docker.io/1password/connect-sync:1.8.5",
               "resources": {
                 "cpu": 0.25,
                 "memory": "0.5Gi"
