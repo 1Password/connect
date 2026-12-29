@@ -28,7 +28,7 @@ To customize further, like deploying into an existing ECS cluster, use this Clou
 When [importing this CloudFormation template](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/cfn-using-console-create-stack-template.html), you’ll be prompted to provide the following:
 
 - **CredentialsJson**: The plain JSON contents of your `1password-credentials.json` file (e.g., `{"token":"your-token"}`). The template will encode this to base64 and store it securely in AWS Secrets Manager.
-- **VPCID**, **PublicSubnets** (optional): Provide these if you want to use an existing VPC and subnets. Leave as default to create a new VPC.
-- **VPCCIDR** (optional): Sets the CIDR for a new VPC if you’re creating one; ignored if using an existing VPC.
+- **VPCID**, **PublicSubnetOneId**, **PublicSubnetTwoId** (optional): Provide these if you want to use an existing VPC and two distinct subnets. Leave blank to create a new VPC.
+- **VPCCIDR** (optional): Sets the CIDR for a new VPC if you’re creating one (`/16` to `/23`, default `10.0.0.0/16`); ignored if using an existing VPC.
 
 For more details, see the deployment note in the template description.

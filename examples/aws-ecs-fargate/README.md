@@ -30,14 +30,14 @@ When [importing this CloudFormation template](https://docs.aws.amazon.com/AWSClo
 - **CredentialsJson**: The plain JSON contents of your `1password-credentials.json` file.  The template will encode this to base64 and store it securely in AWS Secrets Manager.
 - **DomainName**: A fully qualified domain name for the ALB (e.g., `connect.example.com`). This is required for HTTPS.
 - **Route53HostedZoneID** (optional): If you’re using Route 53, provide the hosted zone ID to automatically create DNS records. Leave blank to set up DNS manually with your registrar.
-- **VPCID**, **PublicSubnets** (optional): Provide these if you want to use an existing VPC and subnets. Leave as default to create a new VPC. 
-- **VPCCIDR** (optional): Sets the CIDR for a new VPC if you’re creating one; ignored if using an existing VPC.
+- **VPCID**, **PublicSubnetOneId**, **PublicSubnetTwoId** (optional): Provide these if you want to use an existing VPC and subnets. The two subnets must be distinct and in **different Availability Zones** for the Application Load Balancer. Leave blank to create a new VPC. 
+- **VPCCIDR** (optional): Sets the CIDR for a new VPC if you’re creating one (`/16` to `/23`, default `10.0.0.0/16`); ignored if using an existing VPC.
 
 ### DNS Setup (If Not Using Route 53)
 If you leave `Route53HostedZoneID` blank, the deployment will pause at the `HTTPSCertificate` creation step, waiting for DNS validation:
 1. Check the ACM console for the certificate (status: `Pending validation`).
 2. Add the provided CNAME record to your DNS registrar to validate the certificate.
 3. Wait for the certificate to be issued (status: `Issued`), then the deployment will continue.
-4. After deployment, use the `ExternalUrl` output (or `CNAME Name` and `CNAME Value`) to create an `A` (with alias) or `CNAME` record in your registrar to point to the ALB.
+4. After deployment, create a CNAME record in your DNS registrar using the `CNAMEName` output as the record name and the `CNAMEValue` output as the ALB target (or an `A` alias pointing to the ALB). Use the `ExternalUrl` output to access Connect once DNS propagates.
 
 For more details, see the deployment note in the template description.

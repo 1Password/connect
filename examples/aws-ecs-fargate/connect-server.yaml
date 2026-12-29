@@ -13,7 +13,8 @@ Metadata:
         Parameters:
           - VPCID
           - VPCCIDR
-          - PublicSubnets
+          - PublicSubnetOneId
+          - PublicSubnetTwoId
           - Route53HostedZoneID
           - DomainName
           - CredentialsJson
@@ -22,8 +23,10 @@ Metadata:
         default: VPC ID
       VPCCIDR:
         default: VPC CIDR
-      PublicSubnets:
-        default: Public Subnets
+      PublicSubnetOneId:
+        default: Public Subnet 1 ID
+      PublicSubnetTwoId:
+        default: Public Subnet 2 ID
       Route53HostedZoneID:
         default: Route 53 Hosted Zone
       DomainName:
@@ -39,11 +42,17 @@ Parameters:
     Default: ""
   VPCCIDR:
     Type: String
-    Description: CIDR for a new VPC if we're making one
+    Description: CIDR for a new VPC if we're making one (/16 to /23 so two /24 subnets fit)
     Default: 10.0.0.0/16
-  PublicSubnets:
-    Type: CommaDelimitedList
-    Description: List of public subnet IDs, need at least 2 if you're using an existing VPC
+    AllowedPattern: '^(\d{1,3}\.){3}\d{1,3}/(1[6-9]|2[0-3])$'
+    ConstraintDescription: Must be an IPv4 CIDR block between /16 and /23 (e.g., 10.0.0.0/16).
+  PublicSubnetOneId:
+    Type: String
+    Description: First public subnet ID when using an existing VPC (must be in a different AZ than PublicSubnetTwoId)
+    Default: ""
+  PublicSubnetTwoId:
+    Type: String
+    Description: Second public subnet ID when using an existing VPC (must be in a different AZ than PublicSubnetOneId)
     Default: ""
   Route53HostedZoneID:
     Type: String
@@ -63,15 +72,20 @@ Parameters:
 
 # Validate parameter combinations before creating resources
 Rules:
-  ExistingVpcRequiresSubnets:
+  ExistingVpcRequiresTwoDistinctSubnets:
     RuleCondition: !Not [!Equals [!Ref VPCID, ""]]
     Assertions:
-      - Assert: !Not [!Equals [!Join ["", !Ref PublicSubnets], ""]]
-        AssertDescription: PublicSubnets must contain at least 2 subnet IDs when VPCID is specified.
+      - Assert: !Not [!Equals [!Ref PublicSubnetOneId, ""]]
+        AssertDescription: PublicSubnetOneId must be specified when VPCID is provided.
+      - Assert: !Not [!Equals [!Ref PublicSubnetTwoId, ""]]
+        AssertDescription: PublicSubnetTwoId must be specified when VPCID is provided.
+      - Assert: !Not [!Equals [!Ref PublicSubnetOneId, !Ref PublicSubnetTwoId]]
+        AssertDescription: PublicSubnetOneId and PublicSubnetTwoId must be distinct subnets in different Availability Zones.
 
 # Check if we need to whip up a new VPC or create DNS records
 Conditions:
   CreateVPC: !Equals [!Ref VPCID, ""]
+  UseDefaultVPCCIDR: !Equals [!Ref VPCCIDR, "10.0.0.0/16"]
   CreateRoute53Records: !Not [!Equals [!Ref Route53HostedZoneID, ""]]
   OutputDNSRecordContent: !Not [Condition: CreateRoute53Records]
 
@@ -98,7 +112,10 @@ Resources:
     Properties:
       AvailabilityZone: !Select [0, !GetAZs '']
       VpcId: !Ref VPC
-      CidrBlock: !Select [0, !Cidr [!Ref VPCCIDR, 2, 8]]
+      CidrBlock: !If
+        - UseDefaultVPCCIDR
+        - 10.0.1.0/24
+        - !Select [0, !Cidr [!Ref VPCCIDR, 2, 8]]
       MapPublicIpOnLaunch: true
   PublicSubnetTwo: # second subnet for the VPC
     Condition: CreateVPC
@@ -106,7 +123,10 @@ Resources:
     Properties:
       AvailabilityZone: !Select [1, !GetAZs '']
       VpcId: !Ref VPC
-      CidrBlock: !Select [1, !Cidr [!Ref VPCCIDR, 2, 8]]
+      CidrBlock: !If
+        - UseDefaultVPCCIDR
+        - 10.0.2.0/24
+        - !Select [1, !Cidr [!Ref VPCCIDR, 2, 8]]
       MapPublicIpOnLaunch: true
   InternetGateway: # need this for internet access in the new VPC
     Condition: CreateVPC
@@ -202,7 +222,7 @@ Resources:
       Subnets: !If
         - CreateVPC
         - [!Ref PublicSubnetOne, !Ref PublicSubnetTwo]
-        - !Ref PublicSubnets
+        - [!Ref PublicSubnetOneId, !Ref PublicSubnetTwoId]
       SecurityGroups: [!Ref LoadBalancerSG]
 
   HTTPSCertificate:
@@ -412,7 +432,7 @@ Resources:
           Subnets: !If
             - CreateVPC
             - [!Ref PublicSubnetOne, !Ref PublicSubnetTwo]
-            - !Ref PublicSubnets
+            - [!Ref PublicSubnetOneId, !Ref PublicSubnetTwoId]
       TaskDefinition: !Ref TaskDefinition
       LoadBalancers:
         - ContainerName: connect-api
