@@ -43,10 +43,11 @@ Included in this folder are:
     > kubectl create secret generic op-credentials --from-file=1password-credentials.json=path/to/credentials-file.json
     > ```
     >
-    > In this example, the Secret is mounted as a file and `OP_SESSION` points
-    > to its file path. If you instead pass credentials via an environment
-    > variable (`secretKeyRef`), `OP_SESSION` must be the **single-line**
-    > base64-encoded contents of `1password-credentials.json` (no line breaks).
+    > For the mounted file above, keep the original JSON and point `OP_SESSION` to the file path.
+    >
+    > If you use `secretKeyRef` instead, put the single-line Base64URL encoding of
+    > `1password-credentials.json` in a separate Secret key under `stringData`.
+    > If you use `data`, Base64-encode that text once more for Kubernetes.
     > See [configuration.md](../../docs/configuration.md) for details.
 
 3. Clone this repository and switch to this directory:
