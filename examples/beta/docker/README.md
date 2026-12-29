@@ -110,7 +110,9 @@ docker swarm init # --advertise-addr 192.0.2.1
 Use the Compose template to output a canonical configuration for use with Docker Swarm and create the stack from this configuration inline. Your Connect server should automatically acquire and manage a TLS certificate from Let's Encrypt on your behalf if configured this way:
 
 ```sh
-docker stack config --compose-file ./compose.template.yaml \ --compose-file ./compose.lets-encrypt.yaml |
+docker stack config \
+  --compose-file ./compose.template.yaml \
+  --compose-file ./compose.lets-encrypt.yaml |
   docker stack deploy --compose-file - op-connect
 ```
 
@@ -127,7 +129,7 @@ Your **Connect server URL** is based on the fully qualified domain name of the D
 ```sh
 curl --silent --show-error --request GET --header "Accept: application/json" \
   --header "Authorization: Bearer mF_9.B5f-4.1JqM" \
-  https:/op-connect.example.com/health/v1/vaults
+  https://op-connect.example.com/v1/vaults
 ```
 
 <details>
@@ -222,8 +224,8 @@ For example, if you create new credentials for the Connect server:
 5. Update the service to mount the new `1password-credentials.json` secret:
 
    ```sh
-   docker service update --secret-add source=credentials,target=/home/opuser/.op/1password-credentials.json,uid="999",gid="999",mode=0440 op-connect_api && \
-      docker service update --secret-add source=credentials,target=/home/opuser/.op/1password-credentials.json,uid="999",gid="999",mode=0440 op-connect_sync
+   docker service update --secret-add source=credentials,target=/home/opuser/.op/1password-credentials.json,uid="999",gid="999",mode=0400 op-connect_api && \
+      docker service update --secret-add source=credentials,target=/home/opuser/.op/1password-credentials.json,uid="999",gid="999",mode=0400 op-connect_sync
 
    ```
 
@@ -233,7 +235,7 @@ For example, if you create new credentials for the Connect server:
    docker service scale op-connect_api=1 op-connect_sync=1
    ```
 
-[Test your Connect server](#-test-your-Connect server) using the new bearer token associated with the new `1password-credentials.json` file.
+[Test your Connect server](#test-your-connect-server) using the new bearer token associated with the new `1password-credentials.json` file.
 
 A similar process can be used to update the values for any other Docker secrets used in your configuration.
 
@@ -241,22 +243,21 @@ A similar process can be used to update the values for any other Docker secrets 
 
 Many Connect server configuration changes can be made by adding or removing environment variables. These can be customized by making changes to [`connect-api.env`](./connect-api.env) and [`connect-sync.env`](./connect-sync.env) (that can be committed to your source control) before deploying (or redeploying) your Connect server using the `docker stack deploy` command. For some use cases, it may be desirable to update the configuration "on the fly" from your terminal.
 
-For example, to reboot your Connect server with debug logging enabled:
+For example, to update your Connect server with debug logging enabled:
 
 ```sh
 docker service update op-connect_api \
-    --env-add OP_DEBUG=1
+    --env-add OP_LOG_LEVEL=debug
 ```
 
-To turn off debug logging and inject some color into the logs in your console:
+To restore the default `info` logging level:
 
 ```sh
 docker service update op-connect_api \
-    --env-rm OP_DEBUG \
-    --env-add OP_PRETTY_LOGS=1
+    --env-rm OP_LOG_LEVEL
 ```
 
-_Pretty logs pair nicely with the `--raw` parameter of the `docker service logs` command). 🤩_
+_You can view logs in your console with `docker service logs op-connect_api --raw`._
 
 ### 🔒 Advanced TLS options
 

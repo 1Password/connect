@@ -1,6 +1,6 @@
 services:
   api:
-    image: 1password/connect-api
+    image: 1password/connect-api:1.8.5
     networks: [op-connect]
     deploy:
       replicas: 1
@@ -18,7 +18,7 @@ services:
     user: "999:999"
 
   sync:
-    image: 1password/connect-sync
+    image: 1password/connect-sync:1.8.5
     networks: [op-connect]
     deploy:
       replicas: 1
