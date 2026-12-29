@@ -13,14 +13,11 @@ volumes:
 
 ### File permissions (UID 999)
 
-The `1password/connect-api` and `1password/connect-sync` containers run as user `opuser` (UID `999`, GID `999`). On Linux hosts, `1password-credentials.json` is often created with mode `0600` owned by your host user, which causes a `permission denied` error at startup. Ensure the container user can read the file:
+Both Connect containers run as `opuser` (UID and GID `999` in the 1.8.5 images). On Linux, check which host UID maps to the container user and whether that UID belongs to another account before granting access.
 
-```bash
-sudo chown 999:999 1password-credentials.json
-sudo chmod 400 1password-credentials.json
-```
+Keep the original credentials file private. If the mapped UID is dedicated to Connect, mount a separate copy readable only by that UID and update the read-only bind mount in both services to use the copy. Otherwise, use the environment variable option below.
 
-If you cannot change file ownership on your host, pass the credentials as a single-line base64-encoded string in the `OP_SESSION` environment variable instead. See [configuration.md](../../../docs/configuration.md) for details.
+Alternatively, remove the credentials file bind mount from both services and keep the shared data volume. Use your deployment’s secret management tooling to supply `OP_SESSION` to **both** containers with the single-line Base64URL encoding of `1password-credentials.json`. Keep this value out of source control. See [configuration.md](../../../docs/configuration.md) for details.
 
 ### Start the Docker containers:
 ```bash
@@ -40,6 +37,6 @@ curl \
 The Connect images are minimal and do not include a shell (`sh`/`bash`) or `curl`, so container-internal `healthcheck` commands cannot run directly inside them. Check container health externally by polling:
 
 - `GET http://localhost:8080/heartbeat` (liveness)
-- `GET http://localhost:8080/health` (readiness and dependency status)
+- `GET http://localhost:8080/health` (readiness). Check the status of each entry in `dependencies` in the JSON response. An HTTP 200 alone does not mean all dependencies are ready.
 
 For production deployments, put Connect behind a reverse proxy that terminates TLS and set `OP_METRICS_PORT` (v1.8.5+) to keep `/metrics` off the API port.
