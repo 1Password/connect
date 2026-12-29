@@ -14,7 +14,7 @@ Included in this folder are:
 
 ## Prerequisites
 
-- 1Password Connect server credentials file (see [Quick Start](/README.md#quick-start) in the root of this repository)
+- 1Password Connect server credentials file (see [Get started](https://developer.1password.com/docs/connect/get-started) in the 1Password Developer documentation)
 - Kubernetes cluster with available [ingress controller](https://kubernetes.io/docs/concepts/services-networking/ingress-controllers/), e.g.:
   - [Ingress NGINX Controller](https://kubernetes.github.io/ingress-nginx/deploy/)
   - [GKE Ingress](https://cloud.google.com/kubernetes-engine/docs/concepts/ingress)
@@ -42,6 +42,12 @@ Included in this folder are:
     > ```sh
     > kubectl create secret generic op-credentials --from-file=1password-credentials.json=path/to/credentials-file.json
     > ```
+    >
+    > In this example, the Secret is mounted as a file and `OP_SESSION` points
+    > to its file path. If you instead pass credentials via an environment
+    > variable (`secretKeyRef`), `OP_SESSION` must be the **single-line**
+    > base64-encoded contents of `1password-credentials.json` (no line breaks).
+    > See [configuration.md](../../docs/configuration.md) for details.
 
 3. Clone this repository and switch to this directory:
 
@@ -136,7 +142,7 @@ curl \
   https://connect.example.com/v1/vaults
 ```
 
-This will also intialize the connection to 1Password.com and complete the first valut data sync.
+This will also initialize the connection to 1Password.com and complete the first vault data sync.
 
 ## Appendix
 
@@ -145,7 +151,7 @@ This will also intialize the connection to 1Password.com and complete the first 
 When a new version of 1Password Connect is released, set the image version for each of the containers to rollout a new revision:
 
 ```sh
-OP_CONNECT_VERSION=1.5.7; kubectl set image deploy/op-connect \
+OP_CONNECT_VERSION=1.8.5; kubectl set image deploy/op-connect \
   connect-api=1password/connect-api:$OP_CONNECT_VERSION \
   connect-sync=1password/connect-sync:$OP_CONNECT_VERSION
 ```
