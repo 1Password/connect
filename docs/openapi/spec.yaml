@@ -3,7 +3,7 @@ info:
   title: 1Password Connect
   description: >-
     REST API interface for 1Password Connect.
-  version: "1.7.1"
+  version: "1.8.5"
   contact:
     name: 1Password Integrations
     email: support@1password.com
@@ -18,6 +18,12 @@ tags:
     description: Access 1Password Vaults
   - name: Activity
     description: Access API Request Activity
+  - name: Files
+    description: Access files attached to 1Password Items
+  - name: Health
+    description: Check Connect server liveness and dependency health
+  - name: Metrics
+    description: Query Prometheus metrics exposed by the Connect server
 
 components:
   securitySchemes:
@@ -60,7 +66,7 @@ components:
         content:
           type: string
           format: byte
-          description: Base64-encoded contents of the file. Only set if size <= OP_MAX_INLINE_FILE_SIZE_KB kb and `inline_files` is set to `true`.
+          description: Base64-encoded contents of the file. Only set if size <= OP_MAX_INLINE_FILE_SIZE_KB KiB (default 100) and `inline_content` is set to `true`.
       example:
         id: 6r65pjq33banznomn7q22sj44e
         name: foo.txt
@@ -119,8 +125,8 @@ components:
               - LETTERS
               - DIGITS
               - SYMBOLS
-          minimum: 0
-          maximum: 3
+          minItems: 0
+          maxItems: 3
           uniqueItems: true
         excludeCharacters:
           type: string
@@ -183,7 +189,7 @@ components:
                 type: boolean
               href:
                 type: string
-                format: url
+                format: uri
           example:
             - primary: true
               href: https://example.com
@@ -252,15 +258,27 @@ components:
         type:
           type: string
           default: "STRING"
+          description: >-
+            Field data type. Note that this schema is shared by read and write operations;
+            some types are category-dependent on writes (for example, creating a custom
+            `SSHKEY` or `CREDIT_CARD_NUMBER` field on a `SECURE_NOTE` returns `STRING`,
+            while `PHONE` and `GENDER` round-trip).
           enum:
             - "STRING"
             - "EMAIL"
             - "CONCEALED"
             - "URL"
-            - "TOTP"
+            - "OTP"
             - "DATE"
             - "MONTH_YEAR"
             - "MENU"
+            - "SSHKEY"
+            - "ADDRESS"
+            - "PHONE"
+            - "GENDER"
+            - "REFERENCE"
+            - "CREDIT_CARD_NUMBER"
+            - "CREDIT_CARD_TYPE"
         purpose:
           description: Some item types, Login and Password, have fields used for autofill. This property indicates that purpose and is required for some item types.
           type: string
@@ -357,7 +375,7 @@ components:
             description: An RFC6901 JSON Pointer pointing to the Item document, an Item Attribute, and Item Field by Field ID, or an Item Field Attribute
             example: "/fields/06gnn2b95example10q91512p5/label"
           value:
-            type: object
+            description: The value to apply for `add` or `replace` operations. Accepts any valid JSON value (such as a string, boolean, number, array, or object depending on the target path).
         required:
           - op
           - path
@@ -403,7 +421,7 @@ paths:
           description: OK
           headers:
             Content-Range:
-              description: An decription of what part of the collection has been returned as well as the total size.
+              description: A description of what part of the collection has been returned as well as the total size.
               schema:
                 type: string
                 example: 1-50/1134
@@ -504,7 +522,7 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
               example:
                 status: 404
-                message: vault {itemUuid} not found
+                message: vault {vaultUuid} not found
   /vaults/{vaultUuid}/items:
     get:
       operationId: GetVaultItems
@@ -609,7 +627,7 @@ paths:
                 status: 403
                 message: vault {vaultUuid} is not in scope
         "404":
-          description: Item not found
+          description: Vault not found
           content:
             application/json:
               schema:
@@ -807,12 +825,17 @@ paths:
                 status: 403
                 message: vault {vaultUuid} is not in scope
         "404":
-          description: Item not found
+          description: Item or vault not found
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
               examples:
+                itemNotFound:
+                  summary: Item not found
+                  value:
+                    status: 404
+                    message: item {itemUuid} not found
                 vaultNotFound:
                   summary: Vault not found
                   value:
@@ -944,18 +967,18 @@ paths:
           name: vaultUuid
           schema:
             type: string
-            format: uuid
+            pattern: '^[\da-z]{26}$'
           required: true
           description: The UUID of the Vault to fetch Items from
         - in: path
           name: itemUuid
           schema:
             type: string
-            format: uuid
+            pattern: '^[\da-z]{26}$'
           required: true
           description: The UUID of the Item to fetch files from
         - in: query
-          name: inline_files
+          name: inline_content
           schema:
             type: boolean
             example: true
@@ -1020,25 +1043,25 @@ paths:
           name: vaultUuid
           schema:
             type: string
-            format: uuid
+            pattern: '^[\da-z]{26}$'
           required: true
           description: The UUID of the Vault to fetch Item from
         - in: path
           name: itemUuid
           schema:
             type: string
-            format: uuid
+            pattern: '^[\da-z]{26}$'
           required: true
           description: The UUID of the Item to fetch File from
         - in: path
           name: fileUuid
           schema:
             type: string
-            format: uuid
+            pattern: '^[\da-z]{26}$'
           required: true
           description: The UUID of the File to fetch
         - in: query
-          name: inline_files
+          name: inline_content
           schema:
             type: boolean
             example: true
@@ -1108,14 +1131,14 @@ paths:
         name: vaultUuid
         schema:
           type: string
-          format: uuid
+          pattern: '^[\da-z]{26}$'
         required: true
         description: The UUID of the Vault the item is in
       - in: path
         name: itemUuid
         schema:
           type: string
-          format: uuid
+          pattern: '^[\da-z]{26}$'
         required: true
         description: The UUID of the Item the File is in
       - in: path
@@ -1225,13 +1248,12 @@ paths:
                 WaitingForAPIRequest:
                   value:
                     name: 1Password Connect API
-                    version: 1.2.1
+                    version: 1.8.5
                     dependencies:
                       - service: sync
                         status: "TOKEN_NEEDED"
                       - service: sqlite
                         status: "ACTIVE"
-                        message: "Connected to./1password.sqlite"
                   summary: API server waiting for first authenticated request
 
   /metrics:
@@ -1239,7 +1261,10 @@ paths:
       operationId: GetPrometheusMetrics
       tags:
         - Metrics
-      description: See Prometheus documentation for a complete data model.
+      description: >-
+        See Prometheus documentation for a complete data model. In Connect v1.8.5+,
+        set `OP_METRICS_PORT` to serve `/metrics` on a dedicated internal port instead
+        of exposing it on the API port.
       summary: Query server for exposed Prometheus metrics
       servers:
         - url: http://localhost:8080
