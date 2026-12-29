@@ -43,6 +43,14 @@ Parameters:
     MinLength: 1
     ConstraintDescription: gotta have something here
 
+# Validate parameter combinations before creating resources
+Rules:
+  ExistingVpcRequiresSubnets:
+    RuleCondition: !Not [!Equals [!Ref VPCID, ""]]
+    Assertions:
+      - Assert: !Not [!Equals [!Join ["", !Ref PublicSubnets], ""]]
+        AssertDescription: PublicSubnets must contain at least 2 subnet IDs when VPCID is specified.
+
 # Check if we need to whip up a new VPC
 Conditions:
   CreateVPC:
@@ -50,23 +58,14 @@ Conditions:
       - !Ref VPCID
       - ""
 
-# Predefined CIDRs for the VPC and subnets
-Mappings:
-  SubnetConfig:
-    VPC:
-      CIDR: '10.0.0.0/16'
-    PublicOne:
-      CIDR: '10.0.1.0/24'
-    PublicTwo:
-      CIDR: '10.0.2.0/24'
-
 Resources:
   # Secret to store the base64-encoded credentials
   CredentialsSecret:
     Type: AWS::SecretsManager::Secret
     Properties:
       Name: !Sub 'CredentialsSecret-${AWS::StackName}'
-      SecretString: !Base64 { "Fn::Sub": "${CredentialsJson}" }
+      SecretString:
+        Fn::Base64: !Ref CredentialsJson
 
   # VPC stuff if we need to make one
   VPC:
@@ -86,7 +85,7 @@ Resources:
           - 0
           - Fn::GetAZs: ''
       VpcId: !Ref VPC
-      CidrBlock: !FindInMap ['SubnetConfig', 'PublicOne', 'CIDR']
+      CidrBlock: !Select [0, !Cidr [!Ref VPCCIDR, 2, 8]]
       MapPublicIpOnLaunch: true
 
   PublicSubnetTwo:
@@ -98,7 +97,7 @@ Resources:
           - 1
           - Fn::GetAZs: ''
       VpcId: !Ref VPC
-      CidrBlock: !FindInMap ['SubnetConfig', 'PublicTwo', 'CIDR']
+      CidrBlock: !Select [1, !Cidr [!Ref VPCCIDR, 2, 8]]
       MapPublicIpOnLaunch: true
 
   InternetGateway:
@@ -183,14 +182,6 @@ Resources:
       ToPort: 8080
       SourceSecurityGroupId: !Ref ApiGatewaySecurityGroup
 
-  ConnectSelfIngress:
-    Type: AWS::EC2::SecurityGroupIngress
-    Properties:
-      Description: Ingress from other containers in the same security group
-      GroupId: !Ref FargateContainerSecurityGroup
-      IpProtocol: -1
-      SourceSecurityGroupId: !Ref FargateContainerSecurityGroup
-
   ConnectPublicEgress:
     Type: AWS::EC2::SecurityGroupEgress
     Properties:
@@ -245,25 +236,12 @@ Resources:
             Principal:
               Service: ecs-tasks.amazonaws.com
             Action: sts:AssumeRole
-      Policies:
-        - PolicyName: ECSPermissions
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - ec2:AttachNetworkInterface
-                  - ec2:CreateNetworkInterface
-                  - ec2:DeleteNetworkInterface
-                  - ec2:DescribeNetworkInterfaces
-                  - ec2:DetachNetworkInterface
-                Resource: '*'
 
   # Logs in CloudWatch
   CloudWatchLogsGroup:
     Type: AWS::Logs::LogGroup
     Properties:
-      LogGroupName: onepassword-connect
+      LogGroupName: !Sub 'onepassword-connect-${AWS::StackName}'
       RetentionInDays: 30
 
   # Service discovery for internal routing
@@ -272,7 +250,7 @@ Resources:
     Properties:
       Description: Private DNS namespace for 1Password Connect
       Vpc: !If [CreateVPC, !Ref VPC, !Ref VPCID]
-      Name: onepassword
+      Name: !Sub 'onepassword-${AWS::StackName}'
 
   ConnectServiceDiscovery:
     Type: AWS::ServiceDiscovery::Service
@@ -307,10 +285,14 @@ Resources:
         - Name: data
       ContainerDefinitions:
         - Name: connect-api
-          Image: 1password/connect-api:latest
+          Image: 1password/connect-api:1.8.5
           PortMappings:
             - ContainerPort: 8080
               Protocol: tcp
+          Environment:
+            # Serve Prometheus /metrics off the public API port (v1.8.5+).
+            - Name: OP_METRICS_PORT
+              Value: '8082'
           MountPoints:
             - ContainerPath: /home/opuser/.op/data
               SourceVolume: data
@@ -324,7 +306,7 @@ Resources:
               awslogs-region: !Ref AWS::Region
               awslogs-stream-prefix: connect-api
         - Name: connect-sync
-          Image: 1password/connect-sync:latest
+          Image: 1password/connect-sync:1.8.5
           MountPoints:
             - ContainerPath: /home/opuser/.op/data
               SourceVolume: data
@@ -350,7 +332,7 @@ Resources:
       - ConnectServiceDiscovery
       - FargateContainerSecurityGroup
     Properties:
-      ServiceName: connect
+      ServiceName: !Sub 'connect-${AWS::StackName}'
       Cluster: !Ref ECSCluster
       LaunchType: FARGATE
       DesiredCount: 1
@@ -373,7 +355,7 @@ Resources:
   VpcLink:
     Type: AWS::ApiGatewayV2::VpcLink
     Properties:
-      Name: connect-vpc-link
+      Name: !Sub 'connect-vpc-link-${AWS::StackName}'
       SecurityGroupIds:
         - !Ref ApiGatewaySecurityGroup
       SubnetIds: !If
@@ -384,7 +366,7 @@ Resources:
   ApiGateway:
     Type: AWS::ApiGatewayV2::Api
     Properties:
-      Name: onepassword-connect
+      Name: !Sub 'onepassword-connect-${AWS::StackName}'
       ProtocolType: HTTP
       Description: API Gateway for 1Password Connect
 

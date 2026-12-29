@@ -61,21 +61,19 @@ Parameters:
     MinLength: 1
     ConstraintDescription: gotta have something here
 
+# Validate parameter combinations before creating resources
+Rules:
+  ExistingVpcRequiresSubnets:
+    RuleCondition: !Not [!Equals [!Ref VPCID, ""]]
+    Assertions:
+      - Assert: !Not [!Equals [!Join ["", !Ref PublicSubnets], ""]]
+        AssertDescription: PublicSubnets must contain at least 2 subnet IDs when VPCID is specified.
+
 # Check if we need to whip up a new VPC or create DNS records
 Conditions:
   CreateVPC: !Equals [!Ref VPCID, ""]
   CreateRoute53Records: !Not [!Equals [!Ref Route53HostedZoneID, ""]]
   OutputDNSRecordContent: !Not [Condition: CreateRoute53Records]
-
-# Predefined CIDRs for the VPC and subnets
-Mappings:
-  SubnetConfig:
-    VPC:
-      CIDR: '10.0.0.0/16'
-    PublicOne:
-      CIDR: '10.0.1.0/24'
-    PublicTwo:
-      CIDR: '10.0.2.0/24'
 
 Resources:
   # Secret to store the base64-encoded credentials
@@ -83,7 +81,8 @@ Resources:
     Type: AWS::SecretsManager::Secret
     Properties:
       Name: !Sub 'CredentialsSecret-${AWS::StackName}'
-      SecretString: !Base64 { "Fn::Sub": "${CredentialsJson}" }
+      SecretString:
+        Fn::Base64: !Ref CredentialsJson
 
   # VPC stuff if we need to make one
   VPC:
@@ -99,7 +98,7 @@ Resources:
     Properties:
       AvailabilityZone: !Select [0, !GetAZs '']
       VpcId: !Ref VPC
-      CidrBlock: !FindInMap ['SubnetConfig', 'PublicOne', 'CIDR']
+      CidrBlock: !Select [0, !Cidr [!Ref VPCCIDR, 2, 8]]
       MapPublicIpOnLaunch: true
   PublicSubnetTwo: # second subnet for the VPC
     Condition: CreateVPC
@@ -107,7 +106,7 @@ Resources:
     Properties:
       AvailabilityZone: !Select [1, !GetAZs '']
       VpcId: !Ref VPC
-      CidrBlock: !FindInMap ['SubnetConfig', 'PublicTwo', 'CIDR']
+      CidrBlock: !Select [1, !Cidr [!Ref VPCCIDR, 2, 8]]
       MapPublicIpOnLaunch: true
   InternetGateway: # need this for internet access in the new VPC
     Condition: CreateVPC
@@ -182,15 +181,6 @@ Resources:
       FromPort: 8080
       ToPort: 8080
       SourceSecurityGroupId: !Ref LoadBalancerSG
-  EcsSecurityGroupIngressFromSelf:
-    Type: AWS::EC2::SecurityGroupIngress
-    Properties:
-      Description: Ingress for sync container communication
-      GroupId: !Ref FargateContainerSecurityGroup
-      IpProtocol: tcp
-      FromPort: 8081
-      ToPort: 8081
-      SourceSecurityGroupId: !Ref FargateContainerSecurityGroup
   EcsSecurityGroupEgress:
     Type: AWS::EC2::SecurityGroupEgress
     Properties:
@@ -253,7 +243,6 @@ Resources:
       HealthCheckTimeoutSeconds: 5
       HealthyThresholdCount: 2
       TargetType: ip
-      Name: connect
       Port: 8080
       Protocol: HTTP
       UnhealthyThresholdCount: 2
@@ -281,7 +270,7 @@ Resources:
     Properties:
       Description: Private DNS namespace for 1Password Connect
       Vpc: !If [CreateVPC, !Ref VPC, !Ref VPCID]
-      Name: onepassword
+      Name: !Sub 'onepassword-${AWS::StackName}'
 
   ConnectServiceDiscovery:
     Type: AWS::ServiceDiscovery::Service
@@ -308,22 +297,6 @@ Resources:
             Principal:
               Service: ecs-tasks.amazonaws.com
             Action: sts:AssumeRole
-      Policies:
-        - PolicyName: ECSFargatePermissions
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - ec2:AttachNetworkInterface
-                  - ec2:CreateNetworkInterface
-                  - ec2:DeleteNetworkInterface
-                  - ec2:DescribeNetworkInterfaces
-                  - ec2:DetachNetworkInterface
-                  - elasticloadbalancing:RegisterTargets
-                  - elasticloadbalancing:DeregisterTargets
-                  - elasticloadbalancing:DescribeTargetHealth
-                Resource: '*'
 
   ECSTaskExecutionRole:
     Type: AWS::IAM::Role
@@ -362,7 +335,7 @@ Resources:
   CloudWatchLogsGroup:
     Type: AWS::Logs::LogGroup
     Properties:
-      LogGroupName: onepassword-connect
+      LogGroupName: !Sub 'onepassword-connect-${AWS::StackName}'
       RetentionInDays: 30
 
   # Task def for the Connect containers
@@ -383,10 +356,14 @@ Resources:
         - Name: connect-data
       ContainerDefinitions:
         - Name: connect-api
-          Image: 1password/connect-api:latest
+          Image: 1password/connect-api:1.8.5
           PortMappings:
             - ContainerPort: 8080
               Protocol: tcp
+          Environment:
+            # Serve Prometheus /metrics off the public API port (v1.8.5+).
+            - Name: OP_METRICS_PORT
+              Value: '8082'
           MountPoints:
             - ContainerPath: /home/opuser/.op/data
               SourceVolume: connect-data
@@ -400,7 +377,7 @@ Resources:
               awslogs-region: !Ref AWS::Region
               awslogs-stream-prefix: connect-api
         - Name: connect-sync
-          Image: 1password/connect-sync:latest
+          Image: 1password/connect-sync:1.8.5
           MountPoints:
             - ContainerPath: /home/opuser/.op/data
               SourceVolume: connect-data
@@ -424,7 +401,7 @@ Resources:
       - LoadBalancer
       - HTTPSListener
     Properties:
-      ServiceName: connect
+      ServiceName: !Sub 'connect-${AWS::StackName}'
       Cluster: !Ref ECSCluster
       LaunchType: FARGATE
       NetworkConfiguration:
@@ -457,8 +434,8 @@ Outputs:
     Description: Value of a DNS record to point to the load balancer (use with CNAME Name for manual setup)
     Value: !Sub ${LoadBalancer.DNSName}.
   ExternalUrl:
-    Description: The URL of the external load balancer
-    Value: !Join ['', ['https://', !GetAtt LoadBalancer.DNSName]]
+    Description: The HTTPS URL matching the ACM certificate domain name
+    Value: !Sub 'https://${DomainName}'
     Export:
       Name: !Join [':', [!Ref AWS::StackName, 'ExternalUrl']]
       
