@@ -11,29 +11,38 @@ spec:
       labels:
         app: op-connect
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
       volumes:
         - name: shared-data
-          emptyDir: {}
+          emptyDir:
+            # Adjust or switch to a PersistentVolumeClaim based on vault size
+            # and activity log growth.
+            sizeLimit: 1Gi
         - name: credentials
           secret:
             secretName: op-credentials
-      initContainers:
-        - name: sqlite-permissions
-          image: alpine:3.12
-          command:
-            - "/bin/sh"
-            - "-c"
-          args:
-            - "mkdir -p /home/opuser/.op/data && chown -R 999 /home/opuser && chmod -R 700 /home/opuser && chmod -f -R 600 /home/opuser/.op/config || :"
-          volumeMounts:
-            - mountPath: /home/opuser/.op/data
-              name: shared-data
+            defaultMode: 0400
       containers:
         - name: connect-api
-          image: 1password/connect-api:latest
+          image: 1password/connect-api:1.8.5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
           resources:
-            limits:
+            requests:
               memory: "128Mi"
+              cpu: "0.1"
+            limits:
+              memory: "256Mi"
               cpu: "0.2"
           ports:
             - name: connect-api
@@ -41,6 +50,9 @@ spec:
           env:
             - name: OP_SESSION
               value: /home/opuser/.config/1password-credentials.json
+            # Optional: Serve Prometheus /metrics on a separate port (v1.8.5+).
+            # - name: OP_METRICS_PORT
+            #   value: "8082"
           volumeMounts:
             - mountPath: /home/opuser/.op/data
               name: shared-data
@@ -60,10 +72,19 @@ spec:
             initialDelaySeconds: 5
             periodSeconds: 5
         - name: connect-sync
-          image: 1password/connect-sync:latest
+          image: 1password/connect-sync:1.8.5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
           resources:
-            limits:
+            requests:
               memory: "128Mi"
+              cpu: "0.1"
+            limits:
+              memory: "256Mi"
               cpu: "0.2"
           ports:
             - name: connect-sync
