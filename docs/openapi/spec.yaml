@@ -66,7 +66,7 @@ components:
         content:
           type: string
           format: byte
-          description: Base64-encoded contents of the file. Only set if size <= OP_MAX_INLINE_FILE_SIZE_KB kb and `inline_files` is set to `true`.
+          description: Base64-encoded contents of the file. Only set if size <= OP_MAX_INLINE_FILE_SIZE_KB KiB (default 100) and `inline_content` is set to `true`.
       example:
         id: 6r65pjq33banznomn7q22sj44e
         name: foo.txt
@@ -258,6 +258,11 @@ components:
         type:
           type: string
           default: "STRING"
+          description: >-
+            Field data type. Note that this schema is shared by read and write operations;
+            some types are category-dependent on writes (for example, creating a custom
+            `SSHKEY` or `CREDIT_CARD_NUMBER` field on a `SECURE_NOTE` returns `STRING`,
+            while `PHONE` and `GENDER` round-trip).
           enum:
             - "STRING"
             - "EMAIL"
@@ -270,6 +275,7 @@ components:
             - "SSHKEY"
             - "ADDRESS"
             - "PHONE"
+            - "GENDER"
             - "REFERENCE"
             - "CREDIT_CARD_NUMBER"
             - "CREDIT_CARD_TYPE"
@@ -819,12 +825,17 @@ paths:
                 status: 403
                 message: vault {vaultUuid} is not in scope
         "404":
-          description: Vault not found
+          description: Item or vault not found
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
               examples:
+                itemNotFound:
+                  summary: Item not found
+                  value:
+                    status: 404
+                    message: item {itemUuid} not found
                 vaultNotFound:
                   summary: Vault not found
                   value:
@@ -967,7 +978,7 @@ paths:
           required: true
           description: The UUID of the Item to fetch files from
         - in: query
-          name: inline_files
+          name: inline_content
           schema:
             type: boolean
             example: true
@@ -1050,7 +1061,7 @@ paths:
           required: true
           description: The UUID of the File to fetch
         - in: query
-          name: inline_files
+          name: inline_content
           schema:
             type: boolean
             example: true
