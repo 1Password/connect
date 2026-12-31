@@ -1146,6 +1146,7 @@ paths:
         required: true
         schema:
           type: string
+          pattern: '^[\da-z]{26}$'
         description: UUID of the file to get content from
     get:
       operationId: DownloadFileByID
