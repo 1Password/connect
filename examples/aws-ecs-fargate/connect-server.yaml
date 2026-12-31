@@ -353,6 +353,8 @@ Resources:
 
   # Logs in CloudWatch
   CloudWatchLogsGroup:
+    UpdateReplacePolicy: Retain
+    DeletionPolicy: Delete
     Type: AWS::Logs::LogGroup
     Properties:
       LogGroupName: !Sub 'onepassword-connect-${AWS::StackName}'
